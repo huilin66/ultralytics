@@ -934,3 +934,27 @@ def test_multimodal_predictor_keeps_primary_paths_for_a_list_source(tmp_path):
     predictor.batch = (["image0.jpg"], images, None)
     with pytest.raises(ValueError, match="no file paths"):
         predictor._primary_paths()
+
+
+def test_multimodal_format_reverses_the_declared_colour_group():
+    """A modality stack reaches the model in the same channel order as a stand-alone image of that modality.
+
+    The base formatter reverses only a three-channel image, which leaves a 4/5-channel fusion stack in the raw BGR
+    order that OpenCV returns. The stack therefore declares its colour groups, and this test pins the behaviour that
+    keeps a multi-modal cell and a single-modality cell feeding the model the same pixels.
+    """
+    from ultralytics.data.augment import Format
+
+    stack = np.zeros((8, 8, 4), dtype=np.uint8)
+    stack[..., 0], stack[..., 1], stack[..., 2], stack[..., 3] = 10, 20, 30, 40
+
+    plain = Format(bgr=0.0)._format_img(stack[..., :3].copy())  # stand-alone three-channel image
+    stack_fmt = Format(bgr=0.0, bgr_slices=(slice(0, 3),))._format_img(stack.copy())
+
+    assert plain.shape == (3, 8, 8)
+    assert torch.equal(stack_fmt[:3], plain), "the RGB group of a stack must match a stand-alone RGB image"
+    assert stack_fmt[0].unique().tolist() == [30] and stack_fmt[2].unique().tolist() == [10]
+    assert stack_fmt[3].unique().tolist() == [40], "a single-channel modality must not be touched"
+
+    untouched = Format(bgr=1.0, bgr_slices=(slice(0, 3),))._format_img(stack.copy())
+    assert torch.equal(untouched, torch.from_numpy(stack.transpose(2, 0, 1))), "bgr=1 keeps the raw order"

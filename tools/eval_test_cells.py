@@ -29,6 +29,12 @@ DATA = {
     "b3-rgb-t": "data-rgb-t.yaml",
     "b4-rgb-d": "data-rgb-d.yaml",
     "b5-t-d": "data-t-d.yaml",
+    "yolo26x-mm3-bf": "data.yaml",
+    "yolo26x-mm3-ef": "data.yaml",
+    "yolo26x-mm3-hf": "data.yaml",
+    "yolo26x-mm3-if": "data.yaml",
+    "yolo26x-mm3-nf": "data.yaml",
+    "yolo26x-mm3-nif": "data.yaml",
 }
 
 

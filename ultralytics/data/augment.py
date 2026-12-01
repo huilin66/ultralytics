@@ -2227,6 +2227,7 @@ class Format(BaseTransform):
         mask_overlap: bool = True,
         batch_idx: bool = True,
         bgr: float = 0.0,
+        bgr_slices: tuple[slice, ...] = (),
     ):
         """Initialize the Format class with given parameters for image and instance annotation formatting.
 
@@ -2243,6 +2244,8 @@ class Format(BaseTransform):
             mask_overlap (bool): If True, allows mask overlap.
             batch_idx (bool): If True, keeps batch indexes.
             bgr (float): Probability of returning BGR images instead of RGB.
+            bgr_slices (tuple[slice, ...]): Channel groups to reverse for a multi-modality stack; empty for a plain
+                image, which is reversed as a whole.
         """
         self.bbox_format = bbox_format
         self.normalize = normalize
@@ -2253,6 +2256,7 @@ class Format(BaseTransform):
         self.mask_overlap = mask_overlap
         self.batch_idx = batch_idx  # keep the batch indexes
         self.bgr = bgr
+        self.bgr_slices = bgr_slices
 
     def get_params(self, labels: dict[str, Any]) -> dict[str, Any]:
         """Compute formatting parameters shared across image and instance formatting.
@@ -2381,8 +2385,16 @@ class Format(BaseTransform):
         """
         if len(img.shape) < 3:
             img = img[..., None]
-        img = img.transpose(2, 0, 1)
-        img = np.ascontiguousarray(img[::-1] if random.uniform(0, 1) > self.bgr and img.shape[0] == 3 else img)
+        data = img.transpose(2, 0, 1)
+        if random.uniform(0, 1) > self.bgr:
+            # A plain image is reversed as a whole; a modality stack is reversed group by group, so the colour
+            # modalities reach the model in the same order as a stand-alone image of that modality.
+            groups = self.bgr_slices or ((slice(0, 3),) if data.shape[0] == 3 else ())
+            if groups:
+                data = data.copy()
+                for group in groups:
+                    data[group] = data[group][::-1]
+        img = np.ascontiguousarray(data)
         img = torch.from_numpy(img)
         return img
 

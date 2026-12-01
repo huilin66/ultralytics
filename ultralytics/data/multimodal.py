@@ -341,9 +341,9 @@ class MultiModalDataset(YOLODataset):
                     bgr_slices=self.modalities.bgr_slices,
                 )
             elif isinstance(transform, Format):
-                # The base formatter reverses a whole three-channel image. A multi-modal channel stack must preserve
-                # its declared ordering, including the uncommon case where all modalities sum to three channels.
-                transform.bgr = 1.0
+                # The base formatter reverses only a three-channel image. A modality stack declares its colour
+                # groups so that each one reaches the model in the same order as a stand-alone image.
+                transform.bgr_slices = self.modalities.bgr_slices
         return transforms
 
 
