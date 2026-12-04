@@ -19,7 +19,16 @@ import torch
 from ultralytics import __version__
 
 REGISTRY = "provenance.json"
-CONTRACT = ("template_sha", "data_sha", "recipe")
+CONTRACT = ("template_sha", "data_sha", "pipeline_sha", "recipe")
+# The data pipeline decides what the model actually sees, and it is not covered by the template or the dataset
+# hash. Pinning it here means a preprocessing change marks every earlier run as stale instead of being noticed
+# only after a retraining campaign.
+PIPELINE = (
+    "ultralytics/data/augment.py",
+    "ultralytics/data/dataset.py",
+    "ultralytics/data/multimodal.py",
+    "ultralytics/data/base.py",
+)
 
 
 def digest(*paths: Path) -> str:
@@ -44,6 +53,7 @@ def describe(
         "template_sha": digest(*files),
         "data_yaml": str(data),
         "data_sha": digest(data),
+        "pipeline_sha": digest(*(Path(__file__).resolve().parent.parent / name for name in PIPELINE)),
         "images": {split: len(list((image_dir / split).iterdir())) for split in ("train", "val")},
         "pretrained": {"file": checkpoint.name, "bytes": checkpoint.stat().st_size if checkpoint.is_file() else None},
         "recipe": dict(recipe),
