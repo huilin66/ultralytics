@@ -25,8 +25,8 @@ import yaml
 REPO = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO))
 
-from ultralytics import YOLO  # noqa: E402
-from ultralytics.models.multimodal import MultiModalYOLO  # noqa: E402
+from ultralytics import YOLO
+from ultralytics.models.multimodal import MultiModalYOLO
 
 # tag -> (weights relative to --runs, companion modalities, primary modality)
 MODELS = {
@@ -36,6 +36,10 @@ MODELS = {
     "B4": ("b4-rgb-d-seed0/weights/best.pt", ["depth"], "rgb"),
     "B5": ("b5-t-d-seed0/weights/best.pt", ["depth"], "thermal"),
     "B7": ("../e15_rlivit_b4_200ep/yolo26x-mm3-bf-seed0/weights/best.pt", ["thermal", "depth"], "rgb"),
+    # 2026-12-06: cells retrained on the corrected colour pipeline (absolute paths win over --runs).
+    "B3n": ("/root/huilin/projects/ultralytics/runs/detect/runs/e2_rlivit_rgb/b3-rgb-t-seed0/weights/best.pt", ["thermal"], "rgb"),
+    "B4n": ("/root/huilin/projects/ultralytics/runs/detect/runs/e2_rlivit_rgb/b4-rgb-d-seed0/weights/best.pt", ["depth"], "rgb"),
+    "B7n": ("/root/huilin/projects/ultralytics/runs/detect/runs/e15_rlivit_rgb/yolo26x-mm3-bf-seed0/weights/best.pt", ["thermal", "depth"], "rgb"),
 }
 MODALITY_CH = {"rgb": (3, "bgr"), "thermal": (1, None), "depth": (1, None)}
 
@@ -102,12 +106,16 @@ def main(opt) -> None:
         rows = json.loads(out.read_text())
         done = {(r["group"], r["model"]) for r in rows}
 
+    tags = opt.tags or list(MODELS)
     for tag, (weights, _, _) in MODELS.items():
+        if tag not in tags:
+            continue
         pending = [g for g in groups if (g, tag) not in done]
         if not pending:
             continue
         model_cls = YOLO if tag == "B0" else MultiModalYOLO
-        model = model_cls(str(runs / weights), task="detect")
+        weights_path = Path(weights) if Path(weights).is_absolute() else runs / weights
+        model = model_cls(str(weights_path), task="detect")
         restore_fusion_defaults(model.model)
         for gid in pending:
             r = model.val(
@@ -146,6 +154,7 @@ if __name__ == "__main__":
     ap.add_argument("--imgsz", type=int, default=640)
     ap.add_argument("--batch", type=int, default=4)
     ap.add_argument("--device", default="0")
+    ap.add_argument("--tags", nargs="+", default=None, help="subset of cell tags to evaluate")
     opt = ap.parse_args()
     os.environ.setdefault("YOLO_VERBOSE", "false")
     main(opt)
