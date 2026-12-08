@@ -90,6 +90,15 @@ def read_results(run_dir: Path) -> list[dict]:
         return [{k.strip(): (v or "").strip() for k, v in row.items()} for row in reader]
 
 
+def stock_yaml(path: Path) -> Path:
+    """Return the stock YAML that exists for a family and scale.
+
+    Only ``yolov9*`` and ``yolov10*`` ship one file per scale; the others ship a single base file and take the scale
+    from the model name, so ``yolo26x.yaml`` resolves to ``yolo26.yaml``.
+    """
+    return path if path.is_file() else path.with_name(path.stem[:-1] + path.suffix)
+
+
 def build_model(args: argparse.Namespace, item: str):
     """Build one condition and apply its COCO initialization."""
     template = RUNS[item]["model"]
@@ -111,7 +120,7 @@ def pin_run(run_dir: Path, item: str, args: argparse.Namespace, data: Path) -> d
     """Record this condition's graph, data and recipe, and refuse a directory they no longer match."""
     template = RUNS[item]["model"]
     if template == "official":
-        files = REPO / "ultralytics" / "cfg" / "models" / "26" / "yolo26x.yaml"
+        files = stock_yaml(REPO / "ultralytics" / "cfg" / "models" / "26" / "yolo26x.yaml")
     else:
         files = [REPO / "ultralytics" / "cfg" / "mmodels" / template, REPO / "ultralytics/cfg/mmodels/base.yaml"]
     recipe = {
