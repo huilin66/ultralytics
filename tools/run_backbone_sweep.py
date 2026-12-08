@@ -37,15 +37,15 @@ from ultralytics.models.multimodal.pretrained import load_coco_pretrained
 
 # family -> the largest scale it ships, its stock YAML (donor graph) and its two-modality template.
 FAMILIES = {
-    "yolov8x": {"stock": "v8/yolov8x.yaml", "ckpt": "yolov8x.pt", "dual": "yolov8x-mm2-31-bf.yaml"},
-    "yolov9e": {"stock": "v9/yolov9e.yaml", "ckpt": "yolov9e.pt", "dual": "yolov9e-mm2-31-bf.yaml"},
-    "yolov10x": {"stock": "v10/yolov10x.yaml", "ckpt": "yolov10x.pt", "dual": "yolov10x-mm2-31-bf.yaml"},
-    "yolo11x": {"stock": "11/yolo11x.yaml", "ckpt": "yolo11x.pt", "dual": "yolo11x-mm2-31-bf.yaml"},
-    "yolo12x": {"stock": "12/yolo12x.yaml", "ckpt": "yolo12x.pt", "dual": "yolo12x-mm2-31-bf.yaml"},
-    "yolo26x": {"stock": "26/yolo26x.yaml", "ckpt": "yolo26x.pt", "dual": "yolo26x-mm2-31-bf.yaml"},
+    "yolov8x": {"stock": "v8/yolov8x.yaml", "ckpt": "yolov8x.pt", "dual": "yolov8x-mm2-31-bf.yaml", "triple": "yolov8x-mm3-bf.yaml"},
+    "yolov9e": {"stock": "v9/yolov9e.yaml", "ckpt": "yolov9e.pt", "dual": "yolov9e-mm2-31-bf.yaml", "triple": "yolov9e-mm3-bf.yaml"},
+    "yolov10x": {"stock": "v10/yolov10x.yaml", "ckpt": "yolov10x.pt", "dual": "yolov10x-mm2-31-bf.yaml", "triple": "yolov10x-mm3-bf.yaml"},
+    "yolo11x": {"stock": "11/yolo11x.yaml", "ckpt": "yolo11x.pt", "dual": "yolo11x-mm2-31-bf.yaml", "triple": "yolo11x-mm3-bf.yaml"},
+    "yolo12x": {"stock": "12/yolo12x.yaml", "ckpt": "yolo12x.pt", "dual": "yolo12x-mm2-31-bf.yaml", "triple": "yolo12x-mm3-bf.yaml"},
+    "yolo26x": {"stock": "26/yolo26x.yaml", "ckpt": "yolo26x.pt", "dual": "yolo26x-mm2-31-bf.yaml", "triple": "yolo26x-mm3-bf.yaml"},
 }
-RUNS = {f"{family}-{kind}": {"family": family, "kind": kind} for family in FAMILIES for kind in ("rgb", "rgb-t")}
-DATA = {"rgb": "data-rgb.yaml", "rgb-t": "data-rgb-t.yaml"}
+RUNS = {f"{family}-{kind}": {"family": family, "kind": kind} for family in FAMILIES for kind in ("rgb", "rgb-t", "rgb-t-d")}
+DATA = {"rgb": "data-rgb.yaml", "rgb-t": "data-rgb-t.yaml", "rgb-t-d": "data.yaml"}
 
 
 def parse_args(argv=None) -> argparse.Namespace:
@@ -95,7 +95,8 @@ def build_model(item: str):
         return YOLO(spec["ckpt"], task="detect")
 
     donor = YOLO(str(REPO / "ultralytics" / "cfg" / "models" / spec["stock"]), task="detect").load(spec["ckpt"])
-    cfg = REPO / "ultralytics" / "cfg" / "mmodels" / spec["dual"]
+    template = spec["triple"] if RUNS[item]["kind"] == "rgb-t-d" else spec["dual"]
+    cfg = REPO / "ultralytics" / "cfg" / "mmodels" / template
     model = MultiModalYOLO(str(cfg), task="detect")
     report = load_coco_pretrained(model, donor, verbose=False)
     print(f"[transfer] {item}: {report.summary()}", flush=True)
@@ -107,6 +108,8 @@ def pin_run(run_dir: Path, item: str, args: argparse.Namespace, data: Path) -> d
     spec = FAMILIES[RUNS[item]["family"]]
     if RUNS[item]["kind"] == "rgb-t":
         template = [REPO / "ultralytics" / "cfg" / "mmodels" / spec["dual"], REPO / "ultralytics/cfg/mmodels/base.yaml"]
+    elif RUNS[item]["kind"] == "rgb-t-d":
+        template = [REPO / "ultralytics" / "cfg" / "mmodels" / spec["triple"], REPO / "ultralytics/cfg/mmodels/base.yaml"]
     else:
         template = stock_yaml(spec)
     recipe = {
