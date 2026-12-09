@@ -46,7 +46,7 @@ def data_yaml(item: str) -> str:
     """
     if item in DATA:
         return DATA[item]
-    if item.startswith("yolo26x-mm3-"):
+    if item.startswith("yolo26x-mm3-") or item.endswith("-rgb-t-d"):
         return "data.yaml"
     for suffix, name in (("-rgb-t", "data-rgb-t.yaml"), ("-rgb", "data-rgb.yaml")):
         if item.endswith(suffix):
