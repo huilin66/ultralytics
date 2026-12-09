@@ -43,3 +43,38 @@ python tools/run_backbone_sweep.py --seed 0 --epochs 1 --items yolo11x-rgb yolo1
 ```
 
 Outputs land under `runs/backbone_sweep/<item>-seed<k>/` with a per-run `sweep.json`.
+
+## Depth-camera check (InfraParis)
+
+InfraParis ships **ZED 2 stereo depth** in the left RGB frame and **no pixel-aligned thermal**
+(the 288×382 IR frames have no supplied RGB↔IR calibration), so its sensor ladder is
+RGB / D / RGB+D rather than RGB / T / D. The cells mirror Table 2 and Table 3 of the paper:
+
+| Stage | Cells | Project |
+| --- | --- | --- |
+| `e2` | YOLO26x `b0-rgb`, `b2-depth`, `b4-rgb-d` (Table 2 analogue) | `runs/infraparis/e2` |
+| `sweep` | YOLOv8x/YOLOv9e/YOLOv10x/YOLO11x/YOLO12x × (`rgb`, `rgb-d`) (Table 3 analogue) | `runs/infraparis/sweep` |
+
+YOLO26's `b0-rgb` and `b4-rgb-d` are reused as the YOLO26 row of Table 3, so they are trained
+once. The data views (`data-rgb.yaml`, `data-rgb-d.yaml`, `data-depth.yaml`) live in
+`/srv/nas/home/dataset/InfraParis_mdet/`; `labels/depth` is a symlink to `labels/rgb`.
+
+```bash
+# all 39 runs: 3 seeds on GPUs 0/1/2, cells sequential per seed
+tools/run_infraparis.sh all
+
+# only the YOLO26 ladder (9 runs) or only the cross-family cells (30 runs)
+tools/run_infraparis.sh e2
+tools/run_infraparis.sh sweep
+
+# evaluate every checkpoint on the frozen test split
+python tools/eval_test_cells.py --data-root /srv/nas/home/dataset/InfraParis_mdet \
+    --project runs/infraparis/e2 --items b0-rgb b2-depth b4-rgb-d
+python tools/eval_test_cells.py --data-root /srv/nas/home/dataset/InfraParis_mdet \
+    --project runs/infraparis/sweep --items yolov8x-rgb yolov8x-rgb-d ...
+```
+
+InfraParis is 1920×1080 and has 6,567 training frames (3.85× R-LiViT). At the fixed recipe
+(batch 4, 640 px) a cell is therefore roughly 4× longer than its R-LiViT counterpart, about
+13–17 h per cell; the full 39-run matrix takes about 8–9 days on three GPUs.
+

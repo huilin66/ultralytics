@@ -1,17 +1,18 @@
 # Ultralytics 🚀 AGPL-3.0 License - https://ultralytics.com/license
-"""Train one seed of the detector-family sweep: RGB-only against RGB+T.
+"""Train one seed of the detector-family sweep: RGB-only against a second sensor (RGB+T or RGB+D).
 
 The sweep asks whether the dual-modality gain survives a change of detector family. Every
-family contributes two cells with the identical recipe used by E1.5/E2: an RGB-only
-baseline (the stock detector, ``data-rgb.yaml``) and an RGB+T baseline (two modality
-backbones fused at P3/P4/P5 with BF, ``data-rgb-t.yaml``). Single and dual cells share the
-family's own COCO checkpoint, so the only difference between them is the second modality.
+family contributes an RGB-only baseline (the stock detector, ``data-rgb.yaml``) and a dual
+baseline (two modality backbones fused at P3/P4/P5 with BF): ``data-rgb-t.yaml`` on R-LiViT and
+MID-3K, ``data-rgb-d.yaml`` on the depth-camera check (InfraParis). Single and dual cells share
+the family's own COCO checkpoint, so the only difference between them is the second modality.
 
 Each process owns one GPU, so three processes give seeds 0/1/2 in parallel.
 
 Examples:
     CUDA_VISIBLE_DEVICES=0 python tools/run_backbone_sweep.py --seed 0 --items yolov8x-rgb yolov8x-rgb-t
-    CUDA_VISIBLE_DEVICES=1 python tools/run_backbone_sweep.py --seed 0 --items yolo11x-rgb yolo11x-rgb-t --epochs 1
+    CUDA_VISIBLE_DEVICES=1 python tools/run_backbone_sweep.py --seed 0 --items yolo11x-rgb yolo11x-rgb-d \\
+        --data-root /srv/nas/home/dataset/InfraParis_mdet --project runs/infraparis_sweep
 """
 
 from __future__ import annotations
@@ -37,15 +38,54 @@ from ultralytics.models.multimodal.pretrained import load_coco_pretrained
 
 # family -> the largest scale it ships, its stock YAML (donor graph) and its two-modality template.
 FAMILIES = {
-    "yolov8x": {"stock": "v8/yolov8x.yaml", "ckpt": "yolov8x.pt", "dual": "yolov8x-mm2-31-bf.yaml", "triple": "yolov8x-mm3-bf.yaml"},
-    "yolov9e": {"stock": "v9/yolov9e.yaml", "ckpt": "yolov9e.pt", "dual": "yolov9e-mm2-31-bf.yaml", "triple": "yolov9e-mm3-bf.yaml"},
-    "yolov10x": {"stock": "v10/yolov10x.yaml", "ckpt": "yolov10x.pt", "dual": "yolov10x-mm2-31-bf.yaml", "triple": "yolov10x-mm3-bf.yaml"},
-    "yolo11x": {"stock": "11/yolo11x.yaml", "ckpt": "yolo11x.pt", "dual": "yolo11x-mm2-31-bf.yaml", "triple": "yolo11x-mm3-bf.yaml"},
-    "yolo12x": {"stock": "12/yolo12x.yaml", "ckpt": "yolo12x.pt", "dual": "yolo12x-mm2-31-bf.yaml", "triple": "yolo12x-mm3-bf.yaml"},
-    "yolo26x": {"stock": "26/yolo26x.yaml", "ckpt": "yolo26x.pt", "dual": "yolo26x-mm2-31-bf.yaml", "triple": "yolo26x-mm3-bf.yaml"},
+    "yolov8x": {
+        "stock": "v8/yolov8x.yaml",
+        "ckpt": "yolov8x.pt",
+        "dual": "yolov8x-mm2-31-bf.yaml",
+        "triple": "yolov8x-mm3-bf.yaml",
+    },
+    "yolov9e": {
+        "stock": "v9/yolov9e.yaml",
+        "ckpt": "yolov9e.pt",
+        "dual": "yolov9e-mm2-31-bf.yaml",
+        "triple": "yolov9e-mm3-bf.yaml",
+    },
+    "yolov10x": {
+        "stock": "v10/yolov10x.yaml",
+        "ckpt": "yolov10x.pt",
+        "dual": "yolov10x-mm2-31-bf.yaml",
+        "triple": "yolov10x-mm3-bf.yaml",
+    },
+    "yolo11x": {
+        "stock": "11/yolo11x.yaml",
+        "ckpt": "yolo11x.pt",
+        "dual": "yolo11x-mm2-31-bf.yaml",
+        "triple": "yolo11x-mm3-bf.yaml",
+    },
+    "yolo12x": {
+        "stock": "12/yolo12x.yaml",
+        "ckpt": "yolo12x.pt",
+        "dual": "yolo12x-mm2-31-bf.yaml",
+        "triple": "yolo12x-mm3-bf.yaml",
+    },
+    "yolo26x": {
+        "stock": "26/yolo26x.yaml",
+        "ckpt": "yolo26x.pt",
+        "dual": "yolo26x-mm2-31-bf.yaml",
+        "triple": "yolo26x-mm3-bf.yaml",
+    },
 }
-RUNS = {f"{family}-{kind}": {"family": family, "kind": kind} for family in FAMILIES for kind in ("rgb", "rgb-t", "rgb-t-d")}
-DATA = {"rgb": "data-rgb.yaml", "rgb-t": "data-rgb-t.yaml", "rgb-t-d": "data.yaml"}
+RUNS = {
+    f"{family}-{kind}": {"family": family, "kind": kind}
+    for family in FAMILIES
+    for kind in ("rgb", "rgb-t", "rgb-t-d", "rgb-d")
+}
+DATA = {
+    "rgb": "data-rgb.yaml",
+    "rgb-t": "data-rgb-t.yaml",
+    "rgb-t-d": "data.yaml",
+    "rgb-d": "data-rgb-d.yaml",
+}
 
 
 def parse_args(argv=None) -> argparse.Namespace:
@@ -106,10 +146,13 @@ def build_model(item: str):
 def pin_run(run_dir: Path, item: str, args: argparse.Namespace, data: Path) -> dict:
     """Record this cell's undiminished provenance and refuse to resume a directory it no longer matches."""
     spec = FAMILIES[RUNS[item]["family"]]
-    if RUNS[item]["kind"] == "rgb-t":
+    if RUNS[item]["kind"] in {"rgb-t", "rgb-d"}:
         template = [REPO / "ultralytics" / "cfg" / "mmodels" / spec["dual"], REPO / "ultralytics/cfg/mmodels/base.yaml"]
     elif RUNS[item]["kind"] == "rgb-t-d":
-        template = [REPO / "ultralytics" / "cfg" / "mmodels" / spec["triple"], REPO / "ultralytics/cfg/mmodels/base.yaml"]
+        template = [
+            REPO / "ultralytics" / "cfg" / "mmodels" / spec["triple"],
+            REPO / "ultralytics/cfg/mmodels/base.yaml",
+        ]
     else:
         template = stock_yaml(spec)
     recipe = {
@@ -119,7 +162,6 @@ def pin_run(run_dir: Path, item: str, args: argparse.Namespace, data: Path) -> d
     record = describe(
         template=template,
         data=Path(data),
-        image_dir=Path(args.data_root) / "images" / "rgb",
         checkpoint=Path(spec["ckpt"]),
         recipe=recipe,
     )

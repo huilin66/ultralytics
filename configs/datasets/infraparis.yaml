@@ -1,0 +1,22 @@
+# InfraParis -> InfraParis_mdet
+# Loaded automatically by tools/convert_dataset.py --dataset infraparis.
+# Precedence: built-in defaults < this file < CLI flags < --set options.
+dataset: infraparis
+display_name: InfraParis
+
+raw_root: /srv/nas/home/dataset
+out_root: /srv/nas/home/dataset
+
+# Official train/val/test folders; no carving is applied.
+ratios: "0.8,0.1,0.1"
+seed: mdet
+previews: 6
+workers: 8
+
+options:
+  extract_root: /srv/nas/home/dataset/_extracted
+  # ZED 2 stereo depth rendered in the left camera frame; pixel-aligned with RGB.
+  include_depth: true
+  # The release ships no RGB<->IR calibration: the 288x382 thermal frames cannot be
+  # projected onto the 1920x1080 RGB frame, so the modality is omitted rather than resized.
+  include_thermal: false

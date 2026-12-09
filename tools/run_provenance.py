@@ -17,6 +17,7 @@ from pathlib import Path
 import torch
 
 from ultralytics import __version__
+from ultralytics.utils import YAML
 
 REGISTRY = "provenance.json"
 CONTRACT = ("template_sha", "data_sha", "pipeline_sha", "recipe")
@@ -42,12 +43,18 @@ def digest(*paths: Path) -> str:
 def describe(
     template: Path | list[Path],
     data: Path,
-    image_dir: Path,
     checkpoint: Path,
     recipe: dict,
 ) -> dict:
     """Describe one cell: the graph it builds, the data it reads and the recipe that shapes it."""
     files = template if isinstance(template, list) else [template]
+    data_cfg = YAML.load(str(data))
+    root = Path(data_cfg.get("path") or data.parent)
+    if not root.is_absolute():
+        root = (data.parent / root).resolve()
+    # The split paths are already relative to the primary modality, so the depth-only view counts
+    # depth frames rather than silently reporting the RGB view's counts.
+    image_dir = root / Path(data_cfg["train"]).parent
     return {
         "template": "+".join(path.name for path in files),
         "template_sha": digest(*files),

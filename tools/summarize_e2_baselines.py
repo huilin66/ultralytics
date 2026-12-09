@@ -7,7 +7,8 @@ reports mean/std of the final-epoch validation metrics per condition plus
 parameters.
 
 Example:
-    python tools/summarize_e2_baselines.py
+    python tools/summarize_e2_baselines.py --project runs/e2_rlivit --e15-project runs/e15_rlivit_b4_200ep
+    python tools/summarize_e2_baselines.py --project runs/infraparis/e2 --no-params  # no b7 join
 """
 
 from __future__ import annotations
@@ -87,14 +88,19 @@ def main(argv=None) -> int:
     """Print the per-condition aggregate table."""
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--project", default=str(REPO / "runs" / "e2_rlivit"))
-    parser.add_argument("--e15-project", default=str(REPO / "runs" / "e15_rlivit_b4_200ep"))
+    parser.add_argument(
+        "--e15-project",
+        default=None,
+        help="project whose E1.5 bf runs supply b7-bf (R-LiViT only); omit to skip the join",
+    )
     parser.add_argument("--no-params", action="store_true", help="skip building every model just for parameter counts")
     args = parser.parse_args(argv)
 
     rows = load_rows(Path(args.project))
-    for item, item_rows in load_e15_rows(Path(args.e15_project)).items():
-        for seed, row in item_rows.items():  # new runs win if both exist
-            rows.setdefault(item, {}).setdefault(seed, row)
+    if args.e15_project:
+        for item, item_rows in load_e15_rows(Path(args.e15_project)).items():
+            for seed, row in item_rows.items():  # new runs win if both exist
+                rows.setdefault(item, {}).setdefault(seed, row)
     counts = {} if args.no_params else param_counts()
     header = f"{'item':<10} {'runs':>4} {'params(M)':>9} {'s/epoch':>8} {'peakGB':>7} " + " ".join(
         f"{k.split('/')[1]:>16}" for k in KEYS

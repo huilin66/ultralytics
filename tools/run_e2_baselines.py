@@ -130,7 +130,6 @@ def pin_run(run_dir: Path, item: str, args: argparse.Namespace, data: Path) -> d
     record = describe(
         template=files,
         data=data,
-        image_dir=Path(args.data_root) / "images" / "rgb",
         checkpoint=Path(args.pretrained or "yolo26x.yaml"),
         recipe=recipe,
     )

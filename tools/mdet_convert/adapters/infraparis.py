@@ -40,7 +40,9 @@ class InfraParisAdapter(Adapter):
         bbox_root = self.require_dir(extract / "BBox")
 
         modalities = [
-            ModalitySpec("rgb", 3, EncodeSpec("rgb", units="bgr8", note="Left camera, alpha channel dropped")),
+            ModalitySpec(
+                "rgb", 3, EncodeSpec("rgb", units="bgr8", note="Left camera, alpha channel dropped"), color="bgr"
+            ),
         ]
         warnings: list[str] = []
         if self.option("include_depth", True) and depth_root.is_dir():
@@ -74,7 +76,9 @@ class InfraParisAdapter(Adapter):
             raise FileNotFoundError(f"no Left frames under {left_root}")
         probe = read_raw(probe_file)
         self._reference_size = (int(probe.shape[1]), int(probe.shape[0]))
-        warnings.append(f"reference frame size {self._reference_size[0]}x{self._reference_size[1]} from {probe_file.name}")
+        warnings.append(
+            f"reference frame size {self._reference_size[0]}x{self._reference_size[1]} from {probe_file.name}"
+        )
 
         for split in SPLITS:
             split_dir = left_root / split
